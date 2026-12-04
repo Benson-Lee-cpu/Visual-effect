@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta
+      name="description"
+      content="Interactive 3D Liquid Metal sculpture with real-time Bayer Dither, ASCII, Halftone shaders and cursor particle disintegration."
+    />
+    <title>Visual Effect — Interactive 3D Dither</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas
+      id="webgl-canvas"
+      tabindex="0"
+      aria-label="Interactive 3D Liquid Metal Dither Scene"
+    ></canvas>
+
+    <div id="drop-overlay" class="drop-overlay" hidden>
+      <div class="drop-box">DROP .STL / .GLB / .GLTF / .OBJ TO LOAD</div>
+    </div>
+
+    <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
+      <div class="loading-card">
+        <div class="loading-row">
+          <span class="loading-spinner" aria-hidden="true"></span>
+          <span id="loading-label" class="loading-label">LOADING MODEL 0%</span>
+        </div>
+        <div class="loading-bar">
+          <div id="loading-bar-fill" class="loading-bar-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="attract-ring" class="attract-ring" hidden aria-hidden="true"></div>
+
+    <div id="annotations-layer" class="annotations-layer" aria-label="3D Model Annotations"></div>
+
+    <div id="webgl-fallback" class="webgl-fallback" hidden role="alert">
+      <h2>WebGL Unavailable</h2>
+      <p>Your browser or device does not support WebGL rendering. Please enable hardware acceleration or try a modern browser.</p>
+    </div>
+
+    <div class="ui-layer">
+      <div class="top-stack">
+        <header class="navbar">
+          <a href="./" class="brand canva-text">Visual Effect</a>
+          <nav class="nav-menu" aria-label="Primary Navigation">
+            <button
+              type="button"
+              id="add-text-btn"
+              class="nav-btn canva-drag-only"
+            >
+              + Text
+            </button>
+            <div class="export-wrap canva-drag-only">
+              <button
+                type="button"
+                id="export-toggle"
+                class="nav-btn"
+                aria-expanded="false"
+                aria-controls="export-popover"
+              >
+                Export
+              </button>
+              <div id="export-popover" class="export-popover" hidden role="menu">
+                <button type="button" id="export-poster-btn" class="export-item" role="menuitem">
+                  Poster PNG (With Text)
+                </button>
+                <button type="button" id="export-3d-btn" class="export-item" role="menuitem">
+                  3D Only (Transparent PNG)
+                </button>
+              </div>
+            </div>
+            <button
+              type="button"
+              id="controls-toggle"
+              class="nav-btn canva-drag-only"
+              aria-expanded="false"
+              aria-controls="studio-panel"
+            >
+              Studio Controls
+            </button>
+          </nav>
+        </header>
+
+        <div class="mobile-hud-bar">
+          <button
+            type="button"
+            id="mobile-mode-pill"
+            class="mobile-mode-pill canva-drag-only"
+            aria-label="Switch between Burst and Rotate mode"
+          >
+            ● Burst ⇄ Rotate
+          </button>
+        </div>
+      </div>
+
+      <aside id="studio-panel" class="studio-panel" aria-label="Studio Controls" hidden>
+        <div class="panel-header">
+          <span class="panel-title">STUDIO INSPECTOR</span>
+          <button
+            type="button"
+            id="close-controls"
+            class="panel-action-btn"
+            aria-label="Close Studio Controls"
+          >
+            ×
+          </button>
+        </div>
+
+        <div class="panel-section">
+          <div class="panel-label">3D MODEL</div>
+          <div class="model-row">
+            <div class="chip-group" role="radiogroup" aria-label="Default 3D Model">
+              <button type="button" role="radio" aria-checked="true" class="chip is-active" data-model="grace">Grace</button>
+              <button type="button" role="radio" aria-checked="false" class="chip" data-model="kanye">KanYe</button>
+            </div>
+            <div class="axis-inline" role="radiogroup" aria-label="Model Up Axis">
+              <span class="axis-label">UP</span>
+              <button type="button" role="radio" aria-checked="true" class="chip chip--compact is-active" data-axis="y">Y</button>
+              <button type="button" role="radio" aria-checked="false" class="chip chip--compact" data-axis="z">Z</button>
+            </div>
+          </div>
+          <input
+            type="file"
+            id="model-file-input"
+            accept=".stl,.glb,.gltf,.obj"
+            hidden
+          />
+          <button type="button" id="import-model-btn" class="import-btn">
+            Import Model (.stl / .glb / .obj)
+          </button>
+
+          <details class="panel-details">
+            <summary class="panel-details-summary">
+              <span class="panel-sublabel">POSITION (X / Y / Z)</span>
+              <span class="panel-details-caret" aria-hidden="true">▾</span>
+            </summary>
+            <div class="panel-subsection">
+              <div class="pos-header">
+                <span class="panel-hint">Shift+Drag / Wheel</span>
+                <button type="button" id="reset-pos-btn" class="chip chip--compact">Center</button>
+              </div>
+              <label class="slider-row">
+                <span>Pos X</span>
+                <input type="range" id="param-pos-x" min="-2.2" max="2.2" step="0.05" value="0" />
+                <output id="val-pos-x">0.00</output>
+              </label>
+              <label class="slider-row">
+                <span>Pos Y</span>
+                <input type="range" id="param-pos-y" min="-1.6" max="1.6" step="0.05" value="0" />
+                <output id="val-pos-y">0.00</output>
+              </label>
+              <label class="slider-row">
+                <span>Pos Z</span>
+                <input type="range" id="param-pos-z" min="-2.5" max="2.0" step="0.05" value="0" />
+                <output id="val-pos-z">0.00</output>
+              </label>
+            </div>
+          </details>
+        </div>
+
+        <fieldset class="panel-section">
+          <legend class="panel-label">PALETTE</legend>
+          <div class="chip-group" role="radiogroup" aria-label="Color Palette">
+            <button type="button" role="radio" aria-checked="false" class="chip" data-palette="slate">
+              <span class="swatch-dot" style="--sw-a:#0e121a;--sw-b:#e6e2d8" aria-hidden="true"></span>Slate
+            </button>
+            <button type="button" role="radio" aria-checked="false" class="chip" data-palette="paper">
+              <span class="swatch-dot" style="--sw-a:#f3f1ec;--sw-b:#14171f" aria-hidden="true"></span>Paper
+            </button>
+            <button type="button" role="radio" aria-checked="false" class="chip" data-palette="cobalt">
+              <span class="swatch-dot" style="--sw-a:#101b39;--sw-b:#dce3f2" aria-hidden="true"></span>Cobalt
+            </button>
+            <button type="button" role="radio" aria-checked="true" class="chip is-active" data-palette="acid">
+              <span class="swatch-dot" style="--sw-a:#121417;--sw-b:#c8e64c" aria-hidden="true"></span>Acid
+            </button>
+            <button type="button" role="radio" aria-checked="false" class="chip" data-palette="oxblood">
+              <span class="swatch-dot" style="--sw-a:#1d1114;--sw-b:#eae0d5" aria-hidden="true"></span>Oxblood
+            </button>
+          </div>
+        </fieldset>
+
+        <fieldset class="panel-section">
+          <legend class="panel-label">LOOK</legend>
+          <div class="chip-group" role="radiogroup" aria-label="Material Look">
+            <button type="button" role="radio" aria-checked="false" class="chip" data-look="chrome">Chrome</button>
+            <button type="button" role="radio" aria-checked="true" class="chip is-active" data-look="mirror">Mirror</button>
+            <button type="button" role="radio" aria-checked="false" class="chip" data-look="mercury">Mercury</button>
+            <button type="button" role="radio" aria-checked="false" class="chip" data-look="gold">Gold</button>
+            <button type="button" role="radio" aria-checked="false" class="chip" data-look="iridescent">Iridescent</button>
+          </div>
+
+          <div class="panel-subsection">
+            <div class="env-header">
+              <span class="panel-sublabel">ENVIRONMENT</span>
+              <button type="button" aria-pressed="false" class="chip chip--toggle chip--compact" id="tilt-env-btn">Tilt Env</button>
+            </div>
+            <div class="env-strip" role="radiogroup" aria-label="Reflection Environment Map">
+              <button type="button" role="radio" aria-checked="true" class="env-orb-btn is-active" data-env="studio">
+                <span class="env-orb env-orb--studio" aria-hidden="true"></span>
+                <span>Studio</span>
+              </button>
+              <button type="button" role="radio" aria-checked="false" class="env-orb-btn" data-env="neon">
+                <span class="env-orb env-orb--neon" aria-hidden="true"></span>
+                <span>Neon</span>
+              </button>
+              <button type="button" role="radio" aria-checked="false" class="env-orb-btn" data-env="sunset">
+                <span class="env-orb env-orb--sunset" aria-hidden="true"></span>
+                <span>Sunset</span>
+              </button>
+              <button type="button" role="radio" aria-checked="false" class="env-orb-btn" data-env="void">
+                <span class="env-orb env-orb--void" aria-hidden="true"></span>
+                <span>Void</span>
+              </button>
+              <button type="button" class="env-orb-btn" id="env-photo-btn">
+                <span class="env-orb env-orb--photo" id="env-photo-preview" aria-hidden="true">+</span>
+                <span>Photo</span>
+              </button>
+              <button type="button" class="env-orb-btn" id="env-cam-btn">
+                <span class="env-orb env-orb--cam" aria-hidden="true">◉</span>
+                <span>Cam</span>
+              </button>
+              <input type="file" id="env-file-input" accept="image/*" hidden />
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="panel-section">
+          <legend class="panel-label">SHADER</legend>
+          <div class="chip-group" role="radiogroup" aria-label="Shader Mode">
+            <button type="button" role="radio" aria-checked="true" class="chip is-active" data-shader="dither">Dither</button>
+            <button type="button" role="radio" aria-checked="false" class="chip" data-shader="ascii">ASCII</button>
+            <button type="button" role="radio" aria-checked="false" class="chip" data-shader="halftone">Halftone</button>
+            <button type="button" role="radio" aria-checked="false" class="chip" data-shader="pixelate">Pixelate</button>
+            <button type="button" role="radio" aria-checked="false" class="chip" data-shader="raw">Raw 3D</button>
+          </div>
+          <label class="slider-row" id="cell-size-row">
+            <span>Cell Size</span>
+            <input type="range" id="param-pixel" min="0.2" max="10" step="0.1" value="0.6" />
+            <output id="val-pixel">0.60</output>
+          </label>
+          <div class="panel-subsection split-sub" id="split-sub">
+            <div class="env-header">
+              <span class="panel-sublabel">SPLIT / SCAN REVEAL</span>
+              <button type="button" aria-pressed="true" class="chip chip--toggle chip--compact is-active" id="auto-scan-btn">Auto Scan</button>
+            </div>
+            <div class="chip-group" role="radiogroup" aria-label="Dual Shader Split Mode">
+              <button type="button" role="radio" aria-checked="false" class="chip chip--compact" data-split="off">Off</button>
+              <button type="button" role="radio" aria-checked="false" class="chip chip--compact" data-split="splitX">Split X</button>
+              <button type="button" role="radio" aria-checked="true" class="chip chip--compact is-active" data-split="scanY">Scan Y</button>
+            </div>
+            <label class="slider-row" id="split-pos-row">
+              <span>Scan Line</span>
+              <input type="range" id="param-split-pos" min="0" max="100" step="1" value="50" />
+              <output id="val-split-pos">50%</output>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="panel-section">
+          <legend class="panel-label">INTERACTION</legend>
+          <div class="chip-group" role="radiogroup" aria-label="Interaction Mode">
+            <button type="button" role="radio" aria-checked="true" class="chip is-active" data-interact="burst">Hover Burst</button>
+            <button type="button" role="radio" aria-checked="false" class="chip" data-interact="rotate">Hold Rotate</button>
+          </div>
+          <div class="force-row" id="force-row">
+            <span class="panel-sublabel">FORCE</span>
+            <div class="chip-group" role="radiogroup" aria-label="Particle Force Direction">
+              <button type="button" role="radio" aria-checked="true" class="chip chip--compact is-active" data-force="repel">Repel</button>
+              <button type="button" role="radio" aria-checked="false" class="chip chip--compact" data-force="attract">Attract</button>
+            </div>
+          </div>
+          <div class="force-row" id="shape-row">
+            <span class="panel-sublabel">SHAPE</span>
+            <div class="chip-group" role="radiogroup" aria-label="Particle Shape">
+              <button type="button" role="radio" aria-checked="true" class="chip chip--compact is-active" data-shape="circle">Circle</button>
+              <button type="button" role="radio" aria-checked="false" class="chip chip--compact" data-shape="square">Square</button>
+            </div>
+          </div>
+
+          <fieldset class="panel-subsection" id="burst-subsection">
+            <legend class="panel-sublabel" id="burst-legend">HOVER BURST</legend>
+            <label class="slider-row">
+              <span>Collision Impact</span>
+              <input type="range" id="param-burst" min="0" max="2.5" step="0.05" value="1.05" />
+              <output id="val-burst">1.05</output>
+            </label>
+            <label class="slider-row">
+              <span>Cursor Radius</span>
+              <input type="range" id="param-radius" min="0.05" max="0.45" step="0.01" value="0.22" />
+              <output id="val-radius">0.22</output>
+            </label>
+            <label class="slider-row">
+              <span>Recovery Speed</span>
+              <input type="range" id="param-recovery" min="0.05" max="2.0" step="0.05" value="0.85" />
+              <output id="val-recovery">0.85</output>
+            </label>
+            <label class="slider-row">
+              <span>Turbulence</span>
+              <input type="range" id="param-turbulence" min="0" max="1.2" step="0.01" value="0.62" />
+              <output id="val-turbulence">0.62</output>
+            </label>
+          </fieldset>
+        </fieldset>
+
+        <fieldset class="panel-section">
+          <legend class="panel-label">MOTION</legend>
+          <div class="chip-group chip-group--full">
+            <button type="button" aria-pressed="true" class="chip chip--toggle is-active" data-motion="turn">Turn</button>
+            <button type="button" aria-pressed="true" class="chip chip--toggle is-active" data-motion="float">Float</button>
+            <button type="button" aria-pressed="false" class="chip chip--toggle" data-motion="pulse">Pulse</button>
+          </div>
+          <div class="panel-subsection" id="motion-turn-sub">
+            <span class="panel-sublabel">TURN</span>
+            <label class="slider-row">
+              <span>Turn Speed</span>
+              <input type="range" id="param-turn-speed" min="-3.0" max="3.0" step="0.1" value="0.7" />
+              <output id="val-turn-speed">0.7x</output>
+            </label>
+          </div>
+          <div class="panel-subsection" id="motion-float-sub">
+            <span class="panel-sublabel">FLOAT</span>
+            <label class="slider-row">
+              <span>Float Speed</span>
+              <input type="range" id="param-float-speed" min="0.2" max="4.0" step="0.1" value="1.1" />
+              <output id="val-float-speed">1.1</output>
+            </label>
+            <label class="slider-row">
+              <span>Float Range</span>
+              <input type="range" id="param-float-amp" min="0.02" max="0.45" step="0.01" value="0.08" />
+              <output id="val-float-amp">0.08</output>
+            </label>
+          </div>
+          <div class="panel-subsection" id="motion-pulse-sub" hidden>
+            <span class="panel-sublabel">PULSE</span>
+            <label class="slider-row">
+              <span>Pulse Speed</span>
+              <input type="range" id="param-pulse-speed" min="0.4" max="6.0" step="0.1" value="2.4" />
+              <output id="val-pulse-speed">2.4</output>
+            </label>
+            <label class="slider-row">
+              <span>Pulse Range</span>
+              <input type="range" id="param-pulse-amp" min="0.01" max="0.20" step="0.01" value="0.04" />
+              <output id="val-pulse-amp">0.04</output>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="panel-section">
+          <legend class="panel-label">AUDIO REACTIVE</legend>
+          <div class="chip-group">
+            <button type="button" aria-pressed="false" class="chip chip--toggle" id="audio-mic-btn">Mic</button>
+            <button type="button" class="chip" id="audio-file-btn">Audio File</button>
+            <button type="button" class="chip chip--compact" id="audio-stop-btn" hidden>Stop</button>
+          </div>
+          <input type="file" id="audio-file-input" accept="audio/*" hidden />
+          <div class="audio-meter" aria-hidden="true">
+            <div id="audio-meter-fill" class="audio-meter-fill"></div>
+          </div>
+          <label class="slider-row">
+            <span>Sensitivity</span>
+            <input type="range" id="param-audio-sens" min="0.3" max="2.5" step="0.1" value="1.0" />
+            <output id="val-audio-sens">1.0</output>
+          </label>
+        </fieldset>
+
+        <fieldset class="panel-section">
+          <legend class="panel-label">3D ANNOTATIONS <span id="pin-count" class="pin-count">(0)</span></legend>
+          <div class="chip-group">
+            <button type="button" aria-pressed="false" class="chip chip--toggle" id="pin-mode-btn">+ Pin on Model</button>
+            <button type="button" aria-pressed="true" class="chip chip--toggle chip--compact is-active" id="pin-visible-btn">Show</button>
+            <button type="button" class="chip chip--compact" id="pin-clear-btn">Clear</button>
+          </div>
+        </fieldset>
+
+        <fieldset class="panel-section">
+          <legend class="panel-label">LIGHTING</legend>
+          <div class="chip-group">
+            <button type="button" aria-pressed="true" class="chip chip--toggle is-active" id="light-sweep-btn">Auto Sweep</button>
+          </div>
+          <label class="slider-row">
+            <span>Angle</span>
+            <input type="range" id="param-light-angle" min="0" max="360" step="1" value="42" />
+            <output id="val-light-angle">42°</output>
+          </label>
+          <label class="slider-row">
+            <span>Elevation</span>
+            <input type="range" id="param-light-elev" min="-5" max="8" step="0.2" value="3.6" />
+            <output id="val-light-elev">3.6</output>
+          </label>
+          <label class="slider-row">
+            <span>Intensity</span>
+            <input type="range" id="param-light-intensity" min="0.8" max="5.5" step="0.1" value="3.2" />
+            <output id="val-light-intensity">3.2</output>
+          </label>
+        </fieldset>
+
+        <div class="panel-footer">
+          <button type="button" id="reset-controls" class="reset-footer-btn">
+            Reset Visual Settings
+          </button>
+        </div>
+      </aside>
+
+      <main class="hero">
+        <div class="hero-left">
+          <p class="hero-eyebrow canva-text">EDITION 01 — KINETIC SCULPTURE</p>
+          <h1 class="hero-title canva-text">New form of<br />display</h1>
+          <div class="hud-meta canva-text">
+            <div class="hud-tag hud-tag--primary">
+              <span class="hud-dot" aria-hidden="true"></span>
+              <span id="hud-status">LOADING MODEL...</span>
+            </div>
+            <p id="interaction-hint" class="interaction-hint">
+              MOVE CURSOR OR SWIPE MODEL TO DISINTEGRATE
+            </p>
+          </div>
+        </div>
+
+        <div class="hero-right">
+          <div class="hud-tag hud-tag--fps canva-drag-only" id="fps-counter">-- fps</div>
+          <p class="hero-subtitle canva-text">Design to evolve</p>
+          <a
+            href="https://github.com/Benson-Lee-cpu"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="author-link canva-drag-only"
+          >
+            GitHub Author Page ↗
+          </a>
+        </div>
+      </main>
+    </div>
+
+    <div id="canva-toolbar" class="canva-toolbar" hidden role="toolbar" aria-label="Text Formatting Toolbar">
+      <button type="button" data-tb="edit">Edit</button>
+      <button type="button" data-tb="font" aria-label="Cycle font family">Sans</button>
+      <button type="button" data-tb="layer" aria-label="Toggle layer order relative to 3D model">Front</button>
+      <button type="button" data-tb="size-down" aria-label="Decrease font size">A-</button>
+      <button type="button" data-tb="size-up" aria-label="Increase font size">A+</button>
+      <label class="tb-color" title="Text Color">
+        <input type="color" id="tb-color-input" aria-label="Text color" value="#c8e64c" />
+      </label>
+      <button type="button" data-tb="bold" aria-label="Toggle bold"><strong>B</strong></button>
+      <button type="button" data-tb="italic" aria-label="Toggle italic"><em>I</em></button>
+      <button type="button" data-tb="align" aria-label="Cycle text alignment">≡</button>
+      <button type="button" data-tb="delete" aria-label="Delete text block" hidden>✕</button>
+      <button type="button" data-tb="reset" aria-label="Reset text block">↺</button>
+    </div>
+
+    <div id="export-toast" class="export-toast" hidden role="status"></div>
+
+    <div id="original-name-tooltip" class="original-tooltip" hidden role="tooltip"></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
